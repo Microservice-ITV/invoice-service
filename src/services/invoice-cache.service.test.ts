@@ -4,9 +4,19 @@ import { InvoiceCacheService } from '@/services/invoice-cache.service';
 
 class MemoryCacheStore {
   private readonly values = new Map<string, string>();
+  delayValueReads = false;
+  multiReads = 0;
 
   async get(key: string) {
     return this.values.get(key) ?? null;
+  }
+
+  async mGet(keys: string[]) {
+    this.multiReads += 1;
+    if (this.delayValueReads) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return keys.map((key) => this.values.get(key) ?? null);
   }
 
   async set(key: string, value: string) {
@@ -30,6 +40,7 @@ test('invoice cache reuses scoped values and invalidation switches generations',
   assert.deepEqual(await cache.getOrLoad('customer:one:list:page=1', 30, load), { status: 'value-1' });
   assert.deepEqual(await cache.getOrLoad('customer:one:list:page=1', 30, load), { status: 'value-1' });
   assert.deepEqual(await cache.getOrLoad('customer:two:list:page=1', 30, load), { status: 'value-2' });
+  assert.equal(store.multiReads, 3);
 
   await cache.invalidate();
 
@@ -57,6 +68,39 @@ test('concurrent cache misses share one database load', async () => {
   assert.equal(loads, 1);
 });
 
+test('a Redis multi-read timeout uses the current-generation local value and avoids a database reload', async () => {
+  const store = new MemoryCacheStore();
+  const cache = new InvoiceCacheService(async () => store);
+  let loads = 0;
+  const key = 'customer:timeout:list:page=1';
+  const load = async () => ({ value: `database-${++loads}` });
+
+  assert.deepEqual(await cache.getOrLoad(key, 30, load), { value: 'database-1' });
+  await new Promise((resolve) => setImmediate(resolve));
+  store.delayValueReads = true;
+
+  assert.deepEqual(await cache.getOrLoad(key, 30, load), { value: 'database-1' });
+  assert.equal(loads, 1);
+
+  await cache.invalidate();
+  assert.deepEqual(await cache.getOrLoad(key, 30, load), { value: 'database-2' });
+  assert.equal(loads, 2);
+});
+
+test('a timed-out Redis read does not use an expired local value', async () => {
+  const store = new MemoryCacheStore();
+  const cache = new InvoiceCacheService(async () => store);
+  let loads = 0;
+  const load = async () => ({ value: `database-${++loads}` });
+
+  assert.deepEqual(await cache.getOrLoad('customer:expiry:list:page=1', 2, load), { value: 'database-1' });
+  await new Promise((resolve) => setTimeout(resolve, 1_050));
+  store.delayValueReads = true;
+
+  assert.deepEqual(await cache.getOrLoad('customer:expiry:list:page=1', 2, load), { value: 'database-2' });
+  assert.equal(loads, 2);
+});
+
 test('Redis provider failures use the database loader', async () => {
   const cache = new InvoiceCacheService(async () => {
     throw new Error('Redis offline');
@@ -69,6 +113,23 @@ test('Redis provider failures use the database loader', async () => {
   });
 
   assert.deepEqual(result, { id: 'invoice' });
+  assert.equal(loads, 1);
+});
+
+test('Redis multi-read failures use the database loader', async () => {
+  const store = new MemoryCacheStore();
+  store.mGet = async () => {
+    throw new Error('Redis read failed');
+  };
+  const cache = new InvoiceCacheService(async () => store);
+  let loads = 0;
+
+  const result = await cache.getOrLoad('customer:read-failure:list', 60, async () => {
+    loads += 1;
+    return { items: ['invoice'] };
+  });
+
+  assert.deepEqual(result, { items: ['invoice'] });
   assert.equal(loads, 1);
 });
 

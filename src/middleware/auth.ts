@@ -2,6 +2,7 @@ import jwt, { JwtPayload } from 'jsonwebtoken';
 import { NextFunction, Request, Response } from 'express';
 import env from '@/config/env';
 import shopLookupService from '@/services/shop-lookup.service';
+import { AccessContextCache, createAccessContextCacheKey } from '@/services/access-context-cache.service';
 
 type UserRole = 'customer' | 'seller' | 'shopAdmin' | 'admin';
 
@@ -53,21 +54,34 @@ const roleFromClaims = (claims: AuthenticatedClaims): UserRole | undefined => {
   return undefined;
 };
 
-const getAccessContext = async (token: string): Promise<AccessContext> => {
-  const response = await fetch(`${env.AUTH_SERVICE_URL.replace(/\/+$/, '')}/api/v1/me/access-context`, {
-    headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(3000),
-  });
+const accessContextCache = new AccessContextCache<AccessContext>();
 
-  if (!response.ok) {
-    throw new Error('Unable to verify authorization context');
-  }
+const getAccessContext = async (
+  token: string,
+  subject: string,
+  tokenExpiresAt?: number,
+): Promise<AccessContext> => {
+  const cacheKey = createAccessContextCacheKey(subject, token);
+  const remainingTokenLifetimeMs = tokenExpiresAt === undefined
+    ? Number.POSITIVE_INFINITY
+    : tokenExpiresAt - Date.now();
+  const maxCacheAgeMs = Math.max(0, Math.min(1_000, remainingTokenLifetimeMs));
+  return accessContextCache.getOrLoad(cacheKey, async () => {
+    const response = await fetch(`${env.AUTH_SERVICE_URL.replace(/\/+$/, '')}/api/v1/me/access-context`, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(3000),
+    });
 
-  const context = parseAccessContextResponse(await response.json());
-  if (!context) {
-    throw new Error('Authorization context is missing');
-  }
-  return context;
+    if (!response.ok) {
+      throw new Error('Unable to verify authorization context');
+    }
+
+    const context = parseAccessContextResponse(await response.json());
+    if (!context) {
+      throw new Error('Authorization context is missing');
+    }
+    return context;
+  }, maxCacheAgeMs);
 };
 
 export const collectAuthorizedShopIds = (context: AccessContext, ownedShopIds: string[]): string[] =>
@@ -172,7 +186,11 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
       return;
     }
 
-    const context = await getAccessContext(token);
+    const context = await getAccessContext(
+      token,
+      claims.sub,
+      typeof claims.exp === 'number' ? claims.exp * 1_000 : undefined,
+    );
     let ownedShopIds: string[] = [];
     const contextShopIds = collectAuthorizedShopIds(context, []);
     const shouldResolveOwnedShops = isShopInvoiceListRoute

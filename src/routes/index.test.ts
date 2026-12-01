@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import jwt from 'jsonwebtoken';
+import type { Request, Response } from 'express';
 import router from './index';
 import env from '@/config/env';
 import { auth } from '@/middleware/auth';
@@ -8,8 +9,9 @@ import { serviceAuth } from '@/middleware/serviceAuth';
 
 env.JWT_SECRET = env.JWT_SECRET ?? 'invoice-service-test-jwt-secret';
 
+let tokenSequence = 0;
 const createToken = (userId: string): string =>
-  jwt.sign({ sub: userId }, env.JWT_SECRET!, { algorithm: 'HS256' });
+  jwt.sign({ sub: userId, jti: `route-test-${++tokenSequence}` }, env.JWT_SECRET!, { algorithm: 'HS256' });
 
 test('invoice router includes generate-pdf route', () => {
   const stack = (router as { stack?: Array<{ route?: { path?: string } }> }).stack ?? [];
@@ -277,6 +279,53 @@ test('staff invoice listing rejects a requested shop outside active memberships'
   }
   assert.equal(statusCode, 403);
   assert.equal(nextCalled, false);
+});
+
+test('verified access context is coalesced and reused for the same signed user token', async () => {
+  const token = createToken(`cache-test-${Date.now()}`);
+  const makeRequest = () => {
+    const headers: Record<string, string | undefined> = {
+      authorization: `Bearer ${token}`,
+    };
+    return {
+      header: (name: string) => headers[name.toLowerCase()],
+      originalUrl: '/api/v1/invoices/shop-invoices',
+      path: '/invoices/shop-invoices',
+      method: 'GET',
+    } as unknown as Request;
+  };
+  const res = {
+    status() { return this; },
+    json() {},
+  } as unknown as Response;
+  const originalFetch = globalThis.fetch;
+  let contextRequests = 0;
+  globalThis.fetch = async () => {
+    contextRequests += 1;
+    return new Response(JSON.stringify({
+      data: { shops: [{ shop_id: 'cache-shop', membership_status: 'active' }] },
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+
+  try {
+    await Promise.all([
+      auth(makeRequest(), res, () => undefined),
+      auth(makeRequest(), res, () => undefined),
+    ]);
+    const customerToken = createToken(`customer-cache-test-${Date.now()}`);
+    const customerHeaders = { authorization: `Bearer ${customerToken}` };
+    const customerRequest = {
+      header: (name: string) => customerHeaders[name.toLowerCase() as keyof typeof customerHeaders],
+      originalUrl: '/api/v1/invoices/my-invoices',
+      path: '/invoices/my-invoices',
+      method: 'GET',
+    } as unknown as Request;
+    await auth(customerRequest, res, () => undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(contextRequests, 1);
 });
 
 test('staff invoice detail reads resolve all memberships when no active shop is selected', async () => {
