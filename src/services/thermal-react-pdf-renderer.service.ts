@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import pdfBrowserService from '@/services/pdf-browser.service';
 
 export type ThermalPaperWidth = '58mm' | '80mm';
-export const THERMAL_RENDER_CACHE_VERSION = 'thermal-layout-v19';
+export const THERMAL_RENDER_CACHE_VERSION = 'thermal-layout-v20';
 const THERMAL_PDF_CACHE_TTL_MS = 3 * 60 * 1000;
 const THERMAL_PDF_CACHE_MAX_ENTRIES = 40;
 export interface ThermalRenderDiagnostics {
@@ -14,6 +14,8 @@ export interface ThermalRenderDiagnostics {
   };
   contentBounds: { top: number; left: number; right: number; bottom: number; height: number };
   contentText: string;
+  customerPhoneStyle: { fontSize: string; fontWeight: string; color: string } | null;
+  shippingAddressStyle: { fontSize: string; fontWeight: string } | null;
   pageBreakAvoidCount: number;
   horizontalOverflowCount: number;
   siblingOverlapCount: number;
@@ -181,6 +183,10 @@ export class ThermalReactPdfRenderer {
           }, 0);
         const style = getStyle(root);
         const bodyStyle = getStyle(doc.body);
+        const customerPhone = doc.querySelector('.customer-phone');
+        const shippingAddress = doc.querySelector('.shipping-address');
+        const customerPhoneStyle = customerPhone ? getStyle(customerPhone) : null;
+        const shippingAddressStyle = shippingAddress ? getStyle(shippingAddress) : null;
         return {
           document: { scrollHeight: doc.documentElement.scrollHeight, clientHeight: doc.documentElement.clientHeight },
           body: { scrollHeight: doc.body.scrollHeight, clientHeight: doc.body.clientHeight, minHeight: bodyStyle.minHeight, height: bodyStyle.height },
@@ -190,6 +196,15 @@ export class ThermalReactPdfRenderer {
           },
           contentBounds: { ...bounds, height: bounds.bottom - bounds.top },
           contentText: (root as any).innerText,
+          customerPhoneStyle: customerPhoneStyle ? {
+            fontSize: customerPhoneStyle.fontSize,
+            fontWeight: customerPhoneStyle.fontWeight,
+            color: customerPhoneStyle.color,
+          } : null,
+          shippingAddressStyle: shippingAddressStyle ? {
+            fontSize: shippingAddressStyle.fontSize,
+            fontWeight: shippingAddressStyle.fontWeight,
+          } : null,
           horizontalOverflowCount,
           siblingOverlapCount,
           pageBreakAvoidCount: Array.from(root.querySelectorAll('*')).filter((node: any) => {

@@ -24,13 +24,13 @@ const invoicePayload: InvoicePdfPayload = {
   orderId: 'order-1', shopId: 'shop-1', shopName: 'Northside Market', shopContactPhone: '+95 9 123456789', customerId: 'customer-1', currency: 'MMK',
   subtotal: '190000', taxAmount: '0', deliveryFee: '0', discountAmount: '0', grandTotal: '190000',
   paymentMethod: 'CARD', status: 'PAID', createdAt: new Date('2026-10-08T00:00:00.000Z'),
-  customerName: 'Real customer', shippingAddress: { city: 'Yangon' },
+  customerName: 'Real customer', customerPhone: '+95 9 123456789', shippingAddress: { city: 'Yangon' },
   lineItems: [{ name: 'Pet Supplies sample', sku: 'PET-35', variantName: 'Large pack', color: 'Blue', size: 'Medium', quantity: 1, unitPrice: '190000', total: '190000' }],
 };
 const receiptPayload: ReceiptPdfPayload = {
   receiptId: 'receipt-1', receiptNumber: 'REC-20261008-000035', invoiceId: invoicePayload.invoiceId,
   invoiceNumber: invoicePayload.invoiceNumber, orderId: 'order-1', orderReference: null,
-  shopId: 'shop-1', shopName: 'Daily Need Items', customerId: 'customer-1', customerName: 'Real customer',
+  shopId: 'shop-1', shopName: 'Daily Need Items', customerId: 'customer-1', customerName: 'Real customer', customerPhone: '+95 9 123456789',
   customerEmail: null, currency: 'MMK', subtotal: '190000', deliveryFee: '0', taxAmount: '0',
   discountAmount: '0', grandTotal: '190000', paymentMethod: 'CARD', paymentGatewayRef: null,
   status: 'ISSUED', issuedAt: new Date('2026-10-08T00:00:00.000Z'),
@@ -79,6 +79,8 @@ test('thermal invoice and receipt PDF generation uses self-contained HTML at bot
       }
       assert.doesNotMatch(request.html, /<h3 class="section-title">Items<\/h3>/, 'item list should not have a standalone Items heading');
       assert.match(request.html, new RegExp(`\\.address \\{ font-size: ${isNarrow ? '10px' : '11.5px'};`));
+      assert.match(request.html, new RegExp(`\\.customer-phone \\{ font-size: ${isNarrow ? '12\\.5px' : '13\\.5px'}; font-weight: 600; color: #000;`));
+      assert.match(request.html, /\.shipping-address \{ font-weight: 600; \}/);
       assert.match(request.html, new RegExp(`\\.customer \\{ font-size: ${isNarrow ? '13px' : '14px'}; font-weight: 400;`), 'customer names should remain smaller than document titles');
       assert.match(request.html, new RegExp(`\\.document-title \\{ margin: 1mm 0 1.5mm; font-size: ${isNarrow ? '15px' : '19px'}; line-height: 1\\.15; font-weight: 700;`));
       assert.match(request.html, /\.grand-total \.value \{ text-align: right; \}/);
@@ -259,6 +261,13 @@ test('Puppeteer renders self-contained thermal templates at both widths without 
       assert.match(result.diagnostics.contentText, /190,000/);
       assert.match(result.diagnostics.contentText, /Color:\s*Blue/);
       assert.match(result.diagnostics.contentText, /Size:\s*M/);
+      assert.deepEqual(result.diagnostics.customerPhoneStyle, {
+        fontSize: width === '58mm' ? '12.5px' : '13.5px',
+        fontWeight: '600',
+        color: 'rgb(0, 0, 0)',
+      });
+      assert.equal(result.diagnostics.shippingAddressStyle?.fontSize, width === '58mm' ? '10px' : '11.5px');
+      assert.equal(result.diagnostics.shippingAddressStyle?.fontWeight, '600');
       assert.doesNotMatch(result.diagnostics.contentText, /190,000\s+each|MMK 76\.16\s+each/i);
       assert.doesNotMatch(result.diagnostics.contentText, /Payment:|Status:|Payment Ref:|SKU:\s*PET-35|Unit:/);
     }
