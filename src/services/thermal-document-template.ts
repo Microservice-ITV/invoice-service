@@ -197,8 +197,8 @@ const baseStyles = (width: ThermalDocumentWidth): string => {
   const sideMargin = width === '58mm' ? '3mm' : '5mm';
   const qrSize = width === '58mm' ? '12mm' : '15mm';
   const type = width === '58mm'
-    ? { body: '15px', line: '1.22', brand: '14.5px', tagline: '5.5px', title: '15px', meta: '10.5px', metadata: '8px', section: '12.5px', sectionPadding: '.7mm 1mm', sectionTitleGap: '.5mm', shippingPadding: '.35mm 1mm', address: '10px', addressLine: '1.15', customer: '13px', item: '11.5px', itemLabel: '10px', itemRowPadding: '.6mm 0', amount: '10px', total: '13.5px', qrCaption: '9.5px', footer: '12px', small: '9px', itemAmountWidth: '22mm', itemGap: '.7mm' }
-    : { body: '16.5px', line: '1.22', brand: '20px', tagline: '7px', title: '19px', meta: '13px', metadata: '10.5px', section: '14.5px', sectionPadding: '1mm 1.5mm', sectionTitleGap: '.8mm', shippingPadding: '.65mm 1.5mm', address: '11.5px', addressLine: '1.2', customer: '14px', item: '13.5px', itemLabel: '11.5px', itemRowPadding: '.8mm 0', amount: '12px', total: '16px', qrCaption: '11px', footer: '14px', small: '10.5px', itemAmountWidth: '25mm', itemGap: '1.5mm' };
+    ? { body: '15px', line: '1.22', brand: '14.5px', tagline: '5.5px', title: '15px', meta: '10.5px', metadata: '8px', section: '12.5px', sectionPadding: '.7mm 1mm', sectionTitleGap: '.5mm', shippingPadding: '.35mm 1mm', address: '10px', addressLine: '1.15', customer: '13px', customerPhone: '12.5px', item: '11.5px', itemLabel: '10px', itemRowPadding: '.6mm 0', amount: '10px', total: '13.5px', qrCaption: '9.5px', footer: '12px', small: '9px', itemAmountWidth: '22mm', itemGap: '.7mm' }
+    : { body: '16.5px', line: '1.22', brand: '20px', tagline: '7px', title: '19px', meta: '13px', metadata: '10.5px', section: '14.5px', sectionPadding: '1mm 1.5mm', sectionTitleGap: '.8mm', shippingPadding: '.65mm 1.5mm', address: '11.5px', addressLine: '1.2', customer: '14px', customerPhone: '13.5px', item: '13.5px', itemLabel: '11.5px', itemRowPadding: '.8mm 0', amount: '12px', total: '16px', qrCaption: '11px', footer: '14px', small: '10.5px', itemAmountWidth: '25mm', itemGap: '1.5mm' };
   return `
     @page { size: ${paperWidth} auto; margin: 0; }
     * { box-sizing: border-box; }
@@ -244,12 +244,14 @@ const baseStyles = (width: ThermalDocumentWidth): string => {
     .customer-icon { width: 12px; height: 12px; flex: none; }
     .customer-label { color: #444; font-size: ${type.meta}; }
     .customer-label-row + .customer { margin-top: 3px; }
-    .customer-phone { font-size: ${type.small}; color: #444; overflow-wrap: anywhere; }
+    .customer-phone { font-size: ${type.customerPhone}; font-weight: 600; color: #000; overflow-wrap: anywhere; }
+    .shop-contact-phone { font-size: ${type.small}; color: #444; overflow-wrap: anywhere; }
     .seller-details { margin-top: 1mm; color: #222; font-size: ${type.small}; line-height: 1.25; overflow-wrap: anywhere; }
     .muted { color: #444; }
     .shipping-section { padding: ${type.shippingPadding}; }
     .shipping-section .section-title { margin-bottom: ${type.sectionTitleGap}; }
     .address { font-size: ${type.address}; overflow-wrap: anywhere; line-height: ${type.addressLine}; }
+    .shipping-address { font-weight: 600; }
     .items-heading, .item-wide-row { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(${type.itemAmountWidth},max-content); align-items: baseline; column-gap: ${type.itemGap}; }
     .items-heading { border-bottom: 1px dashed #333; padding: 0 0 1mm; margin-bottom: 1px; font-size: ${type.itemLabel}; font-weight: 700; text-transform: none; }
     .item-block { padding: ${type.itemRowPadding}; break-inside: avoid; page-break-inside: avoid; }
@@ -374,8 +376,8 @@ export const buildThermalInvoiceHtml = (invoice: ThermalInvoiceData, width: Ther
       <header><div class="center">${brandHeader('Invoice', invoice.shopName)}</div><div class="metadata">${rows}</div></header>
       <div class="divider"></div>
       <section><h3 class="section-title">Bill To</h3><div class="customer">${escapeHtml(clean(invoice.customerName) || 'Customer')}</div>${invoice.customerPhone ? `<div class="customer-phone">${escapeHtml(invoice.customerPhone)}</div>` : ''}</section>
-      <section class="shipping-section"><h3 class="section-title">Shipping Address</h3><div class="address">${shippingAddress.length ? shippingAddress.map(escapeHtml).join(', ') : '—'}</div></section>
-      ${shopAddress.length ? `<section class="shipping-section"><h3 class="section-title">Shop</h3><div class="address">${shopAddress.map(escapeHtml).join(', ')}</div>${invoice.shopContactPhone ? `<div class="customer-phone">${escapeHtml(invoice.shopContactPhone)}</div>` : ''}</section>` : ''}
+      <section class="shipping-section"><h3 class="section-title">Shipping Address</h3><div class="address shipping-address">${shippingAddress.length ? shippingAddress.map(escapeHtml).join(', ') : '—'}</div></section>
+      ${shopAddress.length ? `<section class="shipping-section"><h3 class="section-title">Shop</h3><div class="address">${shopAddress.map(escapeHtml).join(', ')}</div>${invoice.shopContactPhone ? `<div class="shop-contact-phone">${escapeHtml(invoice.shopContactPhone)}</div>` : ''}</section>` : ''}
       <div class="divider"></div>
       <section>${itemContent}</section>
       <div class="divider"></div>
@@ -419,8 +421,8 @@ export const buildThermalReceiptHtml = (
       <header><div class="center">${brandHeader('Payment Receipt', invoice?.shopName ?? receipt.shopName)}</div><div class="divider"></div><div class="metadata">${rows}</div></header>
       <div class="divider"></div>
       <section><div class="customer-label-row"><svg class="customer-icon" viewBox="0 0 24 24" fill="none" stroke="#444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20a6 6 0 0 0-12 0"/><circle cx="12" cy="10" r="4"/></svg><span class="customer-label">Bill To</span></div><div class="customer">${escapeHtml(clean(invoice?.customerName) || clean(receipt.customerName) || 'Customer')}</div>${customerPhone ? `<div class="customer-phone">${escapeHtml(customerPhone)}</div>` : ''}</section>
-      ${shippingAddress.length ? `<section class="shipping-section"><h3 class="section-title">Shipping Address</h3><div class="address">${shippingAddress.map(escapeHtml).join(', ')}</div></section>` : ''}
-      ${shopAddress.length ? `<section class="shipping-section"><h3 class="section-title">Shop</h3><div class="address">${shopAddress.map(escapeHtml).join(', ')}</div>${invoice?.shopContactPhone ? `<div class="customer-phone">${escapeHtml(invoice.shopContactPhone)}</div>` : ''}</section>` : ''}
+      ${shippingAddress.length ? `<section class="shipping-section"><h3 class="section-title">Shipping Address</h3><div class="address shipping-address">${shippingAddress.map(escapeHtml).join(', ')}</div></section>` : ''}
+      ${shopAddress.length ? `<section class="shipping-section"><h3 class="section-title">Shop</h3><div class="address">${shopAddress.map(escapeHtml).join(', ')}</div>${invoice?.shopContactPhone ? `<div class="shop-contact-phone">${escapeHtml(invoice.shopContactPhone)}</div>` : ''}</section>` : ''}
       ${items.length ? `<div class="divider"></div><section>${itemContent}</section>` : ''}
       <div class="divider"></div>
       <section class="totals">${totals}</section>
